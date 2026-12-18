@@ -1,0 +1,592 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MEDAL BANKROLL MANAGER</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:14px;background:#101827;color:#f1f5f9;font-family:Arial,sans-serif}
+header{text-align:center;padding:18px 0 22px}
+h1{font-size:22px;color:#60a5fa;margin:0}
+.sub,.small{font-size:11px;color:#94a3b8}
+.card{background:#1e293b;padding:15px;border-radius:14px;margin-bottom:14px}
+h2{font-size:17px;margin:0 0 14px}
+h3{font-size:14px;margin:15px 0 8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.stat{background:#334155;padding:12px;border-radius:10px;min-width:0}
+.stat small{font-size:11px;color:#cbd5e1}
+.stat strong{display:block;font-size:22px;margin-top:6px;overflow-wrap:anywhere}
+.blue{color:#60a5fa}.green,.positive{color:#4ade80}.red,.negative{color:#f87171}
+label{display:block;font-size:13px;color:#cbd5e1;margin:12px 0 6px}
+input,textarea,select{width:100%;padding:12px;border:1px solid #475569;border-radius:9px;background:#0f172a;color:white;font-size:16px}
+textarea{resize:vertical}
+button{border:0;border-radius:9px;padding:11px;background:#2563eb;color:white;font-size:13px;font-weight:bold;cursor:pointer}
+button:active{opacity:.7}
+.primary{width:100%;padding:14px;margin-top:14px;font-size:15px}
+.secondary{background:#475569}.danger{background:#991b1b}
+.actions{display:flex;gap:7px;flex-wrap:wrap}
+.actions button{flex:1}
+.quick{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+.quick button{background:#334155;border:1px solid #64748b}
+.quick button.active{background:#1d4ed8}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{padding:9px 4px;border-bottom:1px solid #475569;text-align:center}
+th{color:#93c5fd}
+.history{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:12px 0;border-bottom:1px solid #475569}
+.history .info{min-width:0;overflow-wrap:anywhere}
+.history .buttons{display:flex;gap:5px;flex-shrink:0}
+.history button{padding:8px;font-size:11px}
+.empty{color:#94a3b8;text-align:center;padding:18px;font-size:13px}
+.notice{font-size:12px;color:#fbbf24;line-height:1.6;margin-top:8px}
+.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.dayhead{text-align:center;color:#94a3b8;font-size:11px;padding:5px 0}
+.day{min-height:57px;background:#334155;border-radius:7px;padding:5px 2px;text-align:center;font-size:11px;overflow:hidden}
+.day .num{font-size:11px;color:#cbd5e1}
+.day .gain{font-size:10px;color:#4ade80;margin-top:5px;overflow-wrap:anywhere}
+.day .loss{font-size:10px;color:#f87171;margin-top:5px;overflow-wrap:anywhere}
+.day.today{outline:2px solid #60a5fa}
+.day.emptyday{background:transparent}
+.monthnav{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.monthnav strong{font-size:15px}
+.monthnav button{background:#475569}
+canvas{width:100%;height:220px;display:block}
+.chartwrap{position:relative;width:100%;overflow:hidden}
+.legend{font-size:11px;color:#94a3b8;margin-top:5px}
+input[type=file]{font-size:12px}
+</style>
+</head>
+<body>
+
+<header>
+<h1>MEDAL BANKROLL MANAGER</h1>
+<div class="sub">メダルゲーム収支管理</div>
+</header>
+
+<div class="card">
+<h2>💰 現在の収支</h2>
+<div class="grid">
+<div class="stat">
+<small>現在の残メダル</small>
+<strong class="blue" id="balance">0枚</strong>
+</div>
+<div class="stat">
+<small>累計収支</small>
+<strong id="net">0枚</strong>
+</div>
+<div class="stat">
+<small>記録回数</small>
+<strong id="total">0回</strong>
+</div>
+<div class="stat">
+<small>勝率</small>
+<strong id="winrate">0%</strong>
+</div>
+</div>
+</div>
+
+<div class="card">
+<h2 id="formTitle">📝 収支を記録</h2>
+<label>日付</label>
+<input type="date" id="date">
+
+<label>機種名</label>
+<input id="machine" placeholder="例：Ft6、桃鉄">
+
+<div class="quick" id="quickButtons"></div>
+<label>増減枚数（マイナスも入力可能）</label>
+<input type="number" id="delta" step="1" placeholder="例：500 または -800">
+
+<label>記録後の残メダル</label>
+<input type="number" id="balanceInput" step="1" placeholder="例：24000">
+
+<label>メモ・JP・イベントなど</label>
+<textarea id="memo" rows="2" placeholder="例：ティラノJP、イベント台"></textarea>
+<div id="warning" class="notice"></div>
+
+<button class="primary" id="saveBtn" onclick="saveRecord()">記録する</button>
+<button class="secondary primary" id="cancelBtn" style="display:none" onclick="cancelEdit()">編集をキャンセル</button>
+<p class="small">機種名を空欄にすると前回の機種を引き継ぎます。増減枚数は符号なしならプラスとして扱います。</p>
+</div>
+
+<div class="card">
+<h2>🔎 期間指定検索</h2>
+<label>開始日</label>
+<input type="date" id="fromDate">
+<label>終了日</label>
+<input type="date" id="toDate">
+<div class="actions" style="margin-top:10px">
+<button onclick="setRange('all')" class="secondary">全期間</button>
+<button onclick="setRange('month')" class="secondary">今月</button>
+<button onclick="setRange('week')" class="secondary">直近7日</button>
+<button onclick="setRange('today')" class="secondary">今日</button>
+</div>
+<button class="primary" onclick="render()">この期間で集計</button>
+<p class="small">期間を指定すると、収支・ランキング・グラフ・履歴の集計対象が切り替わります。</p>
+</div>
+
+<div class="card">
+<h2>📊 集計結果</h2>
+<div class="grid">
+<div class="stat"><small>期間内収支</small><strong id="periodNet">0枚</strong></div>
+<div class="stat"><small>期間内プレイ数</small><strong id="periodCount">0回</strong></div>
+<div class="stat"><small>期間内勝率</small><strong id="periodWin">0%</strong></div>
+<div class="stat"><small>平均収支</small><strong id="average">0枚</strong></div>
+</div>
+</div>
+
+<div class="card">
+<h2>📅 月間収支カレンダー</h2>
+<div class="monthnav">
+<button onclick="changeMonth(-1)">◀</button>
+<strong id="calendarTitle"></strong>
+<button onclick="changeMonth(1)">▶</button>
+</div>
+<div class="calendar" id="calendar"></div>
+<p class="small">緑はプラス、赤はマイナス。日付ごとの収支を表示するよ。</p>
+</div>
+
+<div class="card">
+<h2>📈 残メダル推移グラフ</h2>
+<div class="chartwrap"><canvas id="balanceChart"></canvas></div>
+<div class="legend" id="chartLegend"></div>
+<p class="small">記録した残メダルを日付順に表示。複数回記録した日は最後の残メダルを表示します。</p>
+</div>
+
+<div class="card">
+<h2>🏆 機種別収支ランキング</h2>
+<div id="ranking"></div>
+</div>
+
+<div class="card">
+<h2>🔬 機種別詳細分析</h2>
+<label>分析する機種</label>
+<select id="detailMachine" onchange="renderDetail()"></select>
+<div id="machineDetail"></div>
+</div>
+
+<div class="card">
+<h2>📜 収支履歴</h2>
+<div id="history"></div>
+</div>
+
+<div class="card">
+<h2>💾 バックアップ・データ管理</h2>
+<div class="stat">
+<small>前回のバックアップ</small>
+<strong id="backupDate" style="font-size:15px">まだありません</strong>
+</div>
+<div class="actions" style="margin-top:12px">
+<button onclick="backup()">バックアップ保存</button>
+<button class="secondary" onclick="document.getElementById('restoreFile').click()">復元</button>
+<button class="secondary" onclick="exportCSV()">CSV出力</button>
+<input type="file" id="restoreFile" accept=".json,application/json" style="display:none" onchange="restore(event)">
+</div>
+<p class="small">バックアップはJSONファイルで保存されます。復元時は既存データとの統合・置き換えを選べます。</p>
+<div class="notice">注意：記録はこのブラウザ内に保存されます。ブラウザのデータ消去や端末変更に備えて、定期的にバックアップしてください。</div>
+</div>
+
+<script>
+const KEY='medal_bankroll_v2';
+const META='medal_bankroll_backup_date';
+let records=[];
+let editing=null;
+let calendarYear=new Date().getFullYear();
+let calendarMonth=new Date().getMonth();
+
+const $=id=>document.getElementById(id);
+const today=()=>localDate(new Date());
+
+function localDate(d){
+ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function parseDate(s){
+ const p=s.split('-').map(Number);
+ return new Date(p[0],p[1]-1,p[2]);
+}
+function esc(v){
+ return String(v??'').replace(/[&<>"']/g,c=>({
+ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+ })[c]);
+}
+function yen(n){
+ return (n>0?'+':'')+Number(n).toLocaleString('ja-JP')+'枚';
+}
+function sortRecords(a){
+ return a.slice().sort((x,y)=>
+ x.date.localeCompare(y.date)||
+ String(x.createdAt||'').localeCompare(String(y.createdAt||''))
+ );
+}
+function save(){
+ localStorage.setItem(KEY,JSON.stringify(records));
+}
+function load(){
+ try{
+  const v=JSON.parse(localStorage.getItem(KEY)||'[]');
+  if(Array.isArray(v))records=v;
+ }catch(e){records=[];}
+}
+function previousMachine(){
+ const list=sortRecords(records);
+ return list.length?list[list.length-1].machine:'';
+}
+function selectedRecords(){
+ const from=$('fromDate').value;
+ const to=$('toDate').value;
+ return sortRecords(records).filter(r=>
+ (!from||r.date>=from)&&(!to||r.date<=to)
+ );
+}
+function setRange(type){
+ const d=new Date();
+ const end=today();
+ if(type==='all'){
+  $('fromDate').value='';
+  $('toDate').value='';
+ }else if(type==='month'){
+  $('fromDate').value=localDate(new Date(d.getFullYear(),d.getMonth(),1));
+  $('toDate').value=end;
+ }else if(type==='week'){
+  const start=new Date(d);
+  start.setDate(start.getDate()-6);
+  $('fromDate').value=localDate(start);
+  $('toDate').value=end;
+ }else{
+  $('fromDate').value=end;
+  $('toDate').value=end;
+ }
+ render();
+}
+function saveRecord(){
+ const date=$('date').value;
+ const machine=$('machine').value.trim()||previousMachine();
+ const deltaText=$('delta').value.trim();
+ const balanceText=$('balanceInput').value.trim();
+ const memo=$('memo').value.trim();
+
+ if(!date||deltaText===''||balanceText===''){
+  alert('日付・増減枚数・残メダルを入力してね！');return;
+ }
+ if(!machine){alert('最初の記録では機種名を入力してね！');return;}
+ const delta=Number(deltaText);
+ const balance=Number(balanceText);
+ if(!Number.isSafeInteger(delta)||!Number.isSafeInteger(balance)){
+  alert('枚数は整数で入力してね！');return;
+ }
+
+ let record;
+ if(editing!==null){
+  const old=records.find(r=>r.id===editing);
+  if(!old)return;
+  record={...old,date,machine,delta,balance,memo};
+ }else{
+  record={
+   id:String(Date.now())+Math.random().toString(36).slice(2),
+   date,machine,delta,balance,memo,
+   createdAt:new Date().toISOString()
+  };
+ }
+
+ const others=editing!==null?records.filter(r=>r.id!==editing):records;
+ const ordered=sortRecords(others);
+ const previous=ordered.length?ordered[ordered.length-1]:null;
+ if(previous&&date>=previous.date&&previous.balance+delta!==balance){
+  const expected=previous.balance+delta;
+  if(!confirm('前回の残メダルから計算すると '+expected+
+   '枚 です。入力した残メダルは '+balance+
+   '枚 です。このまま保存する？'))return;
+ }
+
+ if(editing!==null){
+  const i=records.findIndex(r=>r.id===editing);
+  records[i]=record;
+ }else records.push(record);
+
+ save();
+ clearForm();
+ render();
+}
+function clearForm(){
+ editing=null;
+ $('formTitle').textContent='📝 収支を記録';
+ $('saveBtn').textContent='記録する';
+ $('cancelBtn').style.display='none';
+ $('date').value=today();
+ $('machine').value=previousMachine();
+ $('delta').value='';
+ $('balanceInput').value='';
+ $('memo').value='';
+ $('warning').textContent='';
+ renderQuick();
+}
+function cancelEdit(){clearForm();}
+function editRecord(id){
+ const r=records.find(x=>x.id===id);
+ if(!r)return;
+ editing=id;
+ $('formTitle').textContent='✏️ 収支を編集';
+ $('saveBtn').textContent='変更を保存';
+ $('cancelBtn').style.display='block';
+ $('date').value=r.date;
+ $('machine').value=r.machine;
+ $('delta').value=r.delta;
+ $('balanceInput').value=r.balance;
+ $('memo').value=r.memo||'';
+ $('warning').textContent='編集後は残メダルの整合性も確認してね。';
+ window.scrollTo({top:0,behavior:'smooth'});
+ renderQuick();
+}
+function deleteRecord(id){
+ if(!confirm('この記録を削除する？'))return;
+ records=records.filter(r=>r.id!==id);
+ save();render();
+}
+function renderQuick(){
+ const names=[...new Set(sortRecords(records).map(r=>r.machine).filter(Boolean))].reverse().slice(0,12);
+ $('quickButtons').innerHTML=names.map(n=>
+ `<button class="${$('machine').value===n?'active':''}" onclick="chooseMachine('${esc(n).replace(/\\/g,'\\\\').replace(/'/g,"\\'")}')">${esc(n)}</button>`
+ ).join('');
+}
+function chooseMachine(n){
+ $('machine').value=n;
+ renderQuick();
+}
+function render(){
+ const all=sortRecords(records);
+ const period=selectedRecords();
+ const net=all.reduce((s,r)=>s+r.delta,0);
+ const wins=all.filter(r=>r.delta>0).length;
+ const decided=all.filter(r=>r.delta!==0).length;
+ const latest=all.length?all[all.length-1].balance:0;
+
+ $('balance').textContent=latest.toLocaleString()+'枚';
+ $('net').textContent=yen(net);
+ $('net').className=net>=0?'green':'red';
+ $('total').textContent=all.length+'回';
+ $('winrate').textContent=(decided?wins/decided*100:0).toFixed(1)+'%';
+
+ const pn=period.reduce((s,r)=>s+r.delta,0);
+ const pw=period.filter(r=>r.delta>0).length;
+ const pd=period.filter(r=>r.delta!==0).length;
+ $('periodNet').textContent=yen(pn);
+ $('periodNet').className=pn>=0?'green':'red';
+ $('periodCount').textContent=period.length+'回';
+ $('periodWin').textContent=(pd?pw/pd*100:0).toFixed(1)+'%';
+ $('average').textContent=(period.length?pn/period.length:0).toFixed(1)+'枚';
+
+ renderCalendar();
+ renderChart(period);
+ renderRanking(period);
+ renderDetailOptions(period);
+ renderHistory(period);
+ renderQuick();
+ $('backupDate').textContent=localStorage.getItem(META)||'まだありません';
+}
+function renderCalendar(){
+ const y=calendarYear,m=calendarMonth;
+ $('calendarTitle').textContent=y+'年 '+(m+1)+'月';
+ const first=new Date(y,m,1).getDay();
+ const days=new Date(y,m+1,0).getDate();
+ const map={};
+ records.filter(r=>r.date.startsWith(y+'-'+String(m+1).padStart(2,'0'))).forEach(r=>{
+  map[r.date]=(map[r.date]||0)+r.delta;
+ });
+ let html=['日','月','火','水','木','金','土'].map(x=>`<div class="dayhead">${x}</div>`).join('');
+ for(let i=0;i<first;i++)html+='<div class="day emptyday"></div>';
+ for(let d=1;d<=days;d++){
+  const key=y+'-'+String(m+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+  const exists=Object.prototype.hasOwnProperty.call(map,key);
+  const v=map[key]||0;
+  html+=`<div class="day ${key===today()?'today':''}">
+   <div class="num">${d}</div>
+   ${exists?`<div class="${v>=0?'gain':'loss'}">${v>0?'+':''}${v.toLocaleString()}</div>`:''}
+  </div>`;
+ }
+ $('calendar').innerHTML=html;
+}
+function changeMonth(step){
+ calendarMonth+=step;
+ if(calendarMonth<0){calendarMonth=11;calendarYear--;}
+ if(calendarMonth>11){calendarMonth=0;calendarYear++;}
+ renderCalendar();
+}
+function renderChart(list){
+ const canvas=$('balanceChart');
+ const rect=canvas.getBoundingClientRect();
+ const w=Math.max(280,Math.floor(rect.width));
+ const h=220;
+ const ratio=window.devicePixelRatio||1;
+ canvas.width=w*ratio;canvas.height=h*ratio;
+ const ctx=canvas.getContext('2d');
+ ctx.scale(ratio,ratio);
+ ctx.clearRect(0,0,w,h);
+ const data=sortRecords(list);
+ if(!data.length){
+  ctx.fillStyle='#94a3b8';ctx.font='13px Arial';
+  ctx.textAlign='center';ctx.fillText('表示できる記録がありません',w/2,h/2);
+  $('chartLegend').textContent='';
+  return;
+ }
+ const values=data.map(r=>r.balance);
+ let min=Math.min(...values),max=Math.max(...values);
+ if(min===max){min-=100;max+=100;}
+ const pad={l:48,r:12,t:15,b:30};
+ const cw=w-pad.l-pad.r,ch=h-pad.t-pad.b;
+ const x=i=>pad.l+(data.length===1?cw/2:i/(data.length-1)*cw);
+ const y=v=>pad.t+(max-v)/(max-min)*ch;
+ ctx.font='10px Arial';ctx.textAlign='right';ctx.fillStyle='#94a3b8';
+ for(let i=0;i<=4;i++){
+  const v=min+(max-min)*i/4, yy=y(v);
+  ctx.strokeStyle='#475569';ctx.beginPath();ctx.moveTo(pad.l,yy);ctx.lineTo(w-pad.r,yy);ctx.stroke();
+  ctx.fillText(Math.round(v).toLocaleString(),pad.l-5,yy+3);
+ }
+ ctx.strokeStyle='#60a5fa';ctx.lineWidth=2;ctx.beginPath();
+ data.forEach((r,i)=>i?ctx.lineTo(x(i),y(r.balance)):ctx.moveTo(x(i),y(r.balance)));
+ ctx.stroke();
+ data.forEach((r,i)=>{
+  ctx.fillStyle='#60a5fa';ctx.beginPath();ctx.arc(x(i),y(r.balance),3,0,Math.PI*2);ctx.fill();
+ });
+ ctx.textAlign='center';ctx.fillStyle='#94a3b8';
+ ctx.fillText(data[0].date.slice(5),pad.l,h-8);
+ if(data.length>1)ctx.fillText(data[data.length-1].date.slice(5),w-pad.r,h-8);
+ $('chartLegend').textContent='表示 '+data.length+'件 / '+data[0].date+' ～ '+data[data.length-1].date;
+}
+function renderRanking(list){
+ const map={};
+ list.forEach(r=>{
+  if(!map[r.machine])map[r.machine]={net:0,count:0,wins:0,losses:0};
+  const x=map[r.machine];x.net+=r.delta;x.count++;
+  if(r.delta>0)x.wins++;
+  if(r.delta<0)x.losses++;
+ });
+ const arr=Object.entries(map).sort((a,b)=>b[1].net-a[1].net);
+ $('ranking').innerHTML=arr.length?
+ '<table><tr><th>機種</th><th>収支</th><th>回数</th><th>勝率</th></tr>'+
+ arr.map(([name,x])=>`<tr><td>${esc(name)}</td>
+ <td class="${x.net>=0?'positive':'negative'}">${yen(x.net)}</td>
+ <td>${x.count}</td><td>${(x.wins/(x.wins+x.losses||1)*100).toFixed(1)}%</td></tr>`).join('')+'</table>':
+ '<div class="empty">この期間の記録はありません。</div>';
+}
+function renderDetailOptions(list){
+ const old=$('detailMachine').value;
+ const names=[...new Set(list.map(r=>r.machine))].sort();
+ $('detailMachine').innerHTML=names.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
+ if(names.includes(old))$('detailMachine').value=old;
+ renderDetail();
+}
+function renderDetail(){
+ const name=$('detailMachine').value;
+ const list=selectedRecords().filter(r=>r.machine===name);
+ if(!name||!list.length){
+  $('machineDetail').innerHTML='<div class="empty">機種を選ぶと詳細が表示されます。</div>';return;
+ }
+ const net=list.reduce((s,r)=>s+r.delta,0);
+ const wins=list.filter(r=>r.delta>0);
+ const losses=list.filter(r=>r.delta<0);
+ const decided=wins.length+losses.length;
+ const avg=net/list.length;
+ const best=Math.max(...list.map(r=>r.delta));
+ const worst=Math.min(...list.map(r=>r.delta));
+ const last=list[list.length-1];
+ $('machineDetail').innerHTML=`
+ <div class="grid">
+ <div class="stat"><small>累計収支</small><strong class="${net>=0?'green':'red'}">${yen(net)}</strong></div>
+ <div class="stat"><small>プレイ回数</small><strong>${list.length}回</strong></div>
+ <div class="stat"><small>勝率</small><strong>${(decided?wins.length/decided*100:0).toFixed(1)}%</strong></div>
+ <div class="stat"><small>平均収支</small><strong>${avg.toFixed(1)}枚</strong></div>
+ <div class="stat"><small>最大勝ち</small><strong class="green">${yen(best)}</strong></div>
+ <div class="stat"><small>最大負け</small><strong class="red">${yen(worst)}</strong></div>
+ </div>
+ <p class="small">最新記録：${last.date} / 残メダル ${last.balance.toLocaleString()}枚</p>`;
+}
+function renderHistory(list){
+ const arr=list.slice().reverse();
+ $('history').innerHTML=arr.length?arr.map(r=>`
+ <div class="history">
+ <div class="info"><b>${esc(r.machine)}</b>
+ <span class="${r.delta>=0?'positive':'negative'}">${yen(r.delta)}</span><br>
+ <span class="small">${r.date} ・ 残 ${r.balance.toLocaleString()}枚</span><br>
+ <span class="small">${esc(r.memo||'')}</span></div>
+ <div class="buttons">
+ <button class="secondary" onclick="editRecord('${esc(r.id)}')">編集</button>
+ <button class="danger" onclick="deleteRecord('${esc(r.id)}')">削除</button>
+ </div></div>`).join(''):
+ '<div class="empty">この期間の記録はありません。</div>';
+}
+function downloadFile(name,data,type){
+ const blob=new Blob([data],{type});
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement('a');
+ a.href=url;a.download=name;a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1500);
+}
+function backup(){
+ const stamp=new Date().toISOString();
+ const payload={
+  app:'MEDAL BANKROLL MANAGER',
+  version:2,
+  exportedAt:stamp,
+  records:records
+ };
+ downloadFile('medal_backup_'+today()+'.json',JSON.stringify(payload,null,2),'application/json');
+ const shown=new Date(stamp).toLocaleString('ja-JP');
+ localStorage.setItem(META,shown);
+ $('backupDate').textContent=shown;
+}
+function exportCSV(){
+ if(!records.length){alert('記録がありません');return;}
+ const rows=[['日付','機種','増減枚数','残メダル','メモ']];
+ sortRecords(records).forEach(r=>rows.push([r.date,r.machine,r.delta,r.balance,r.memo||'']));
+ const csv='\uFEFF'+rows.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
+ downloadFile('medal_records.csv',csv,'text/csv;charset=utf-8');
+}
+function restore(event){
+ const file=event.target.files[0];
+ if(!file)return;
+ const reader=new FileReader();
+ reader.onload=()=>{
+  try{
+   const parsed=JSON.parse(reader.result);
+   const incoming=Array.isArray(parsed)?parsed:parsed.records;
+   if(!Array.isArray(incoming))throw new Error('形式が違います');
+   const valid=incoming.every(r=>
+    r&&r.id!==undefined&&r.date&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&
+    typeof r.machine==='string'&&Number.isSafeInteger(Number(r.delta))&&
+    Number.isSafeInteger(Number(r.balance))
+   );
+   if(!valid)throw new Error('データに不備があります');
+   const choice=confirm(
+    incoming.length+'件の記録が見つかりました。\n\n'+
+    'OK：既存データに追加・統合\n'+
+    'キャンセル：次の画面で置き換えを選択'
+   );
+   if(choice){
+    const ids=new Set(records.map(r=>String(r.id)));
+    incoming.forEach(r=>{
+     const copy={...r,id:String(r.id)};
+     if(ids.has(copy.id))copy.id=copy.id+'_import_'+Math.random().toString(36).slice(2);
+     records.push(copy);
+    });
+   }else{
+    if(!confirm('本当に現在の記録をすべて置き換える？\n先に現在のデータをバックアップすることをおすすめします。'))return;
+    records=incoming.map(r=>({...r,id:String(r.id)}));
+   }
+   save();clearForm();render();
+   alert('復元しました！ '+incoming.length+'件');
+  }catch(e){
+   alert('復元できませんでした。\n'+e.message);
+  }finally{event.target.value='';}
+ };
+ reader.readAsText(file);
+}
+window.addEventListener('resize',()=>renderChart(selectedRecords()));
+load();
+$('date').value=today();
+$('machine').value=previousMachine();
+setRange('all');
+render();
+</script>
+</body>
+</html>
